@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import (
     CONF_HOST,
@@ -31,7 +31,6 @@ from .api import (
     HikvisionTimeoutError,
 )
 from .const import (
-    DEFAULT_DOOR_PULSE_SECONDS,
     DEFAULT_MASK_CARD_DATA,
     DEFAULT_POLL_INTERVAL,
     DEFAULT_PORT,
@@ -44,7 +43,6 @@ from .const import (
     MAX_TWO_WAY_AUDIO_CHECK_INTERVAL,
     MIN_POLL_INTERVAL,
     MIN_TWO_WAY_AUDIO_CHECK_INTERVAL,
-    OPT_DOOR_PULSE_SECONDS,
     OPT_MASK_CARD_DATA,
     OPT_POLL_INTERVAL,
     OPT_TWO_WAY_AUDIO_CHECK_INTERVAL,
@@ -238,8 +236,13 @@ class HikvisionAccessConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class HikvisionAccessOptionsFlow(OptionsFlow):
-    """Options: poll interval, card masking, door pulse, two-way audio guard."""
+class HikvisionAccessOptionsFlow(OptionsFlowWithReload):
+    """Options: poll interval, card masking, two-way audio guard.
+
+    Reloads the entry after a change. There is deliberately no update
+    listener: next to a reloading flow it would reload the entry twice,
+    which Home Assistant deprecated in 2026.6.
+    """
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -263,12 +266,6 @@ class HikvisionAccessOptionsFlow(OptionsFlow):
                         OPT_MASK_CARD_DATA,
                         default=options.get(OPT_MASK_CARD_DATA, DEFAULT_MASK_CARD_DATA),
                     ): bool,
-                    vol.Required(
-                        OPT_DOOR_PULSE_SECONDS,
-                        default=options.get(
-                            OPT_DOOR_PULSE_SECONDS, DEFAULT_DOOR_PULSE_SECONDS
-                        ),
-                    ): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=10.0)),
                     **_two_way_audio_option_fields(dict(options)),
                 }
             ),

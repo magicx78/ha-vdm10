@@ -65,4 +65,7 @@ class HikvisionAccessDoorEvent(HikvisionAccessEntity, EventEntity):
                         "minor": event.minor,
                     },
                 )
+                # Write per event: several swipes in one poll must each become
+                # a state change, or automations only see the last one.
+                self.async_write_ha_state()
         super()._handle_coordinator_update()

@@ -16,12 +16,17 @@ jobs:
         # 3.14 -> pip resolves the latest = current HA core
         python-version: ["3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: pip install pytest-homeassistant-custom-component ruff
+        # The test plugin leaves some of Home Assistant's own dependencies
+        # unpinned (habluetooth 10 broke every test on 3.14), so hold them at
+        # the versions this Home Assistant release ships with.
+        run: |
+          pip install pytest-homeassistant-custom-component ruff
+          pip install habluetooth -c "$(python -c 'import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec("homeassistant").origin).parent / "package_constraints.txt")')"
       - name: Lint (ruff)
         run: |
           ruff check custom_components/ tests/

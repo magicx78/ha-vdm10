@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hikvision_access.api import HikvisionAuthError
+from custom_components.hikvision_access.api import HikvisionAuthError, device_local_now
 from custom_components.hikvision_access.const import (
     DOMAIN,
     OPT_POLL_INTERVAL,
@@ -38,7 +39,7 @@ async def make_coordinator(
 
 async def test_first_poll_primes_without_reporting(hass: HomeAssistant) -> None:
     """Historical events prime state but are never reported as new."""
-    swipe_time = datetime.now().replace(microsecond=0) - timedelta(seconds=30)
+    swipe_time = device_local_now().replace(microsecond=0) - timedelta(seconds=30)
     api = make_mock_api(make_burst(swipe_time, "Alice", "1234567890"))
     coordinator = await make_coordinator(hass, api)
 
@@ -52,7 +53,7 @@ async def test_first_poll_primes_without_reporting(hass: HomeAssistant) -> None:
 
 async def test_new_swipe_is_reported_once(hass: HomeAssistant) -> None:
     """A new swipe appears exactly once; only card events are reported."""
-    old_time = datetime.now().replace(microsecond=0) - timedelta(seconds=60)
+    old_time = device_local_now().replace(microsecond=0) - timedelta(seconds=60)
     old_burst = make_burst(old_time, "Alice", "1234567890")
     api = make_mock_api(old_burst)
     coordinator = await make_coordinator(hass, api)
@@ -79,14 +80,14 @@ async def test_new_swipe_is_reported_once(hass: HomeAssistant) -> None:
 async def test_poll_window_follows_last_event(hass: HomeAssistant) -> None:
     """The window starts at lookback first, then trails the newest event."""
     api = make_mock_api([])
-    before = datetime.now()
+    before = device_local_now()
     coordinator = await make_coordinator(hass, api)
 
     first_start = api.async_get_acs_events.call_args[0][0]
     expected_first = before - timedelta(seconds=STARTUP_LOOKBACK_SECONDS)
     assert abs((first_start - expected_first).total_seconds()) < 5
 
-    swipe_time = datetime.now().replace(microsecond=0)
+    swipe_time = device_local_now().replace(microsecond=0) - timedelta(seconds=10)
     api.async_get_acs_events.return_value = make_burst(
         swipe_time, "Alice", "1234567890"
     )
@@ -134,7 +135,7 @@ async def test_auth_reauth_needs_streak_and_time(hass: HomeAssistant) -> None:
     assert isinstance(coordinator.last_exception, UpdateFailed)
 
     # Same streak, but old enough now -> re-auth.
-    coordinator._first_auth_failure = datetime.now() - timedelta(minutes=2)
+    coordinator._first_auth_failure = dt_util.utcnow() - timedelta(minutes=2)
     await coordinator.async_refresh()
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
 
@@ -186,7 +187,7 @@ async def test_user_refresh_when_due(hass: HomeAssistant) -> None:
             employee_no="Carol", name="Carol", user_type="normal", num_cards=1
         ),
     ]
-    coordinator._last_user_refresh = datetime.now() - timedelta(hours=2)
+    coordinator._last_user_refresh = dt_util.utcnow() - timedelta(hours=2)
     await coordinator.async_refresh()
 
     assert set(coordinator.data.users) == {"Alice", "Bob", "Carol"}

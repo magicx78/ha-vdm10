@@ -70,7 +70,7 @@ async def test_new_person_creates_sensor(hass: HomeAssistant) -> None:
         ),
     ]
     coordinator = entry.runtime_data.coordinator
-    coordinator._last_user_refresh = datetime.now() - timedelta(hours=2)
+    coordinator._last_user_refresh = dt_util.utcnow() - timedelta(hours=2)
     await advance_time(hass, 3)
 
     carol = hass.states.get(resolve_entity_id(hass, "sensor", entry, "person_Carol"))
@@ -85,7 +85,7 @@ async def test_removed_person_becomes_unavailable(hass: HomeAssistant) -> None:
 
     api.async_get_users.return_value = [TEST_USERS[0]]
     coordinator = entry.runtime_data.coordinator
-    coordinator._last_user_refresh = datetime.now() - timedelta(hours=2)
+    coordinator._last_user_refresh = dt_util.utcnow() - timedelta(hours=2)
     await advance_time(hass, 3)
 
     bob = hass.states.get(resolve_entity_id(hass, "sensor", entry, "person_Bob"))

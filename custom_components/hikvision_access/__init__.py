@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -20,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import HikvisionAccessAPI
-from .const import DEFAULT_PORT, DEFAULT_USE_SSL, DEFAULT_VERIFY_SSL, LIVE_OPTIONS
+from .const import DEFAULT_PORT, DEFAULT_USE_SSL, DEFAULT_VERIFY_SSL
 from .coordinator import HikvisionAccessCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,9 +39,6 @@ class HikvisionAccessRuntimeData:
 
     api: HikvisionAccessAPI
     coordinator: HikvisionAccessCoordinator
-    # Options in effect since the last (re)load, to tell live-readable
-    # changes apart from ones that need a reload.
-    applied_options: dict[str, Any]
 
 
 type HikvisionAccessConfigEntry = ConfigEntry[HikvisionAccessRuntimeData]
@@ -64,11 +60,8 @@ async def async_setup_entry(
     coordinator = HikvisionAccessCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
 
-    entry.runtime_data = HikvisionAccessRuntimeData(
-        api=api, coordinator=coordinator, applied_options=dict(entry.options)
-    )
+    entry.runtime_data = HikvisionAccessRuntimeData(api=api, coordinator=coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
 
@@ -76,27 +69,6 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: HikvisionAccessConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-
-
-async def _async_options_updated(
-    hass: HomeAssistant, entry: HikvisionAccessConfigEntry
-) -> None:
-    """Apply changed options.
-
-    The two-way audio guard options are read live by the coordinator (the
-    guard switch entity toggles one of them), so a change limited to those
-    only republishes the state. Anything else reloads the entry.
-    """
-    runtime = entry.runtime_data
-    previous = runtime.applied_options
-    changed = {
-        key
-        for key in set(previous) | set(entry.options)
-        if previous.get(key) != entry.options.get(key)
-    }
-    if changed and changed <= LIVE_OPTIONS:
-        runtime.applied_options = dict(entry.options)
-        runtime.coordinator.async_publish_state()
-        return
-    hass.config_entries.async_schedule_reload(entry.entry_id)
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        entry.runtime_data.coordinator.async_clear_two_way_audio_issue()
+    return unloaded

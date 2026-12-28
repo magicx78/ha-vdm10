@@ -21,6 +21,8 @@ from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 
 import aiohttp
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 
 from .auth import DigestAuthError, HikvisionDigestAuth
 from .const import (
@@ -48,8 +50,12 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-class HikvisionAccessError(Exception):
-    """Base error for this API."""
+class HikvisionAccessError(HomeAssistantError):
+    """Base error for this API.
+
+    Derives from HomeAssistantError so a failed door command or switch shows
+    its reason in the UI and in automation traces instead of "unknown error".
+    """
 
 
 class HikvisionAuthError(HikvisionAccessError):
@@ -148,6 +154,24 @@ class TwoWayAudioState:
     compression: str
 
 
+def device_local_now() -> datetime:
+    """Naive wall-clock time in Home Assistant's configured time zone.
+
+    The device logs naive local time. ``datetime.now()`` would follow the
+    process time zone instead, which is UTC in containers without TZ set —
+    every poll window would then miss the device's timestamps by the offset.
+    """
+    return dt_util.now().replace(tzinfo=None)
+
+
+def _to_int(value: Any, default: int) -> int:
+    """Read an integer field; one malformed value must not cost the poll."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _xml_local_name(element: ET.Element) -> str:
     """Return an element's tag without its XML namespace."""
     return element.tag.split("}")[-1]
@@ -195,8 +219,8 @@ def parse_door_capabilities(xml_text: str) -> DoorCapabilities:
     for child in root:
         local = child.tag.split("}")[-1]
         if local == "doorNo":
-            door_min = int(child.get("min", "1"))
-            door_max = int(child.get("max", "1"))
+            door_min = _to_int(child.get("min"), 1)
+            door_max = _to_int(child.get("max"), door_min)
         elif local == "cmd":
             opt = child.get("opt", "open")
             commands = tuple(part.strip() for part in opt.split(",") if part.strip())
@@ -234,7 +258,7 @@ def parse_two_way_audio(xml_text: str, channel: int = 1) -> TwoWayAudioState:
     if enabled_text not in ("true", "false"):
         raise HikvisionResponseError("TwoWayAudio channel lacks an enabled flag")
     return TwoWayAudioState(
-        channel=int(_xml_child_text(node, "id") or channel),
+        channel=_to_int(_xml_child_text(node, "id"), channel),
         enabled=enabled_text == "true",
         compression=_xml_child_text(node, "audioCompressionType"),
     )
@@ -260,6 +284,15 @@ def parse_response_status(xml_text: str) -> tuple[int | None, str]:
     return code, _xml_child_text(root, "statusString")
 
 
+def raise_for_response_status(xml_text: str, action: str) -> None:
+    """Raise when the device answers HTTP 200 but refuses the command."""
+    code, status = parse_response_status(xml_text)
+    if code is not None and code != 1:
+        raise HikvisionResponseError(
+            f"Device refused {action} (status {code} {status})"
+        )
+
+
 def parse_acs_event_time(raw: str) -> datetime:
     """Parse an AcsEvent timestamp.
 
@@ -283,6 +316,8 @@ def parse_acs_events(payload: dict[str, Any]) -> tuple[list[AccessEvent], bool]:
         raise HikvisionResponseError("AcsEvent response lacks the AcsEvent object")
     events: list[AccessEvent] = []
     for info in body.get("InfoList") or []:
+        if not isinstance(info, dict):
+            continue
         raw_time = info.get("time")
         if not raw_time:
             continue
@@ -294,8 +329,8 @@ def parse_acs_events(payload: dict[str, Any]) -> tuple[list[AccessEvent], bool]:
         events.append(
             AccessEvent(
                 time=when,
-                minor=int(info.get("minor", 0)),
-                door_no=int(info.get("doorNo", 1)),
+                minor=_to_int(info.get("minor"), 0),
+                door_no=_to_int(info.get("doorNo"), 1),
                 card_no=str(info.get("cardNo", "") or ""),
                 employee_no=str(info.get("employeeNoString", "") or ""),
                 name=str(info.get("name", "") or ""),
@@ -319,10 +354,10 @@ def parse_users(payload: dict[str, Any]) -> tuple[list[HikvisionUser], bool]:
             employee_no=str(info.get("employeeNo", "") or ""),
             name=str(info.get("name", "") or ""),
             user_type=str(info.get("userType", "") or ""),
-            num_cards=int(info.get("numOfCard", 0)),
+            num_cards=_to_int(info.get("numOfCard"), 0),
         )
         for info in body.get("UserInfo") or []
-        if info.get("employeeNo")
+        if isinstance(info, dict) and info.get("employeeNo")
     ]
     return users, body.get("responseStatusStrg") == "MORE"
 
@@ -508,7 +543,7 @@ class HikvisionAccessAPI:
         device-local naive datetimes throughout.
         """
         if end is None:
-            end = datetime.now() + timedelta(seconds=CLOCK_DRIFT_MARGIN_SECONDS)
+            end = device_local_now() + timedelta(seconds=CLOCK_DRIFT_MARGIN_SECONDS)
         events: list[AccessEvent] = []
         position = 0
         for _ in range(MAX_SEARCH_PAGES):
@@ -543,9 +578,10 @@ class HikvisionAccessAPI:
             'xmlns="http://www.isapi.org/ver20/XMLSchema">'
             f"<cmd>{command}</cmd></RemoteControlDoor>"
         )
-        await self._request(
+        body = await self._request(
             "PUT", PATH_REMOTE_DOOR.format(door_no=door_no), xml_payload=xml
         )
+        raise_for_response_status(body, f"the command for door {door_no}")
 
     async def async_get_two_way_audio(
         self, channel: int = DEFAULT_TWO_WAY_AUDIO_CHANNEL
@@ -582,11 +618,7 @@ class HikvisionAccessAPI:
         body = await self._request(
             "PUT", PATH_TWO_WAY_AUDIO_CHANNEL.format(channel=channel), xml_payload=xml
         )
-        code, status = parse_response_status(body)
-        if code is not None and code != 1:
-            raise HikvisionResponseError(
-                f"Device refused the two-way audio change (status {code} {status})"
-            )
+        raise_for_response_status(body, "the two-way audio change")
 
     async def async_reboot(self) -> None:
         """Reboot the device (bare PUT, no body).
@@ -594,7 +626,8 @@ class HikvisionAccessAPI:
         The device drops off the network for a minute or two afterwards;
         callers must expect the following requests to fail.
         """
-        await self._request("PUT", PATH_REBOOT)
+        body = await self._request("PUT", PATH_REBOOT)
+        raise_for_response_status(body, "the reboot")
 
     @staticmethod
     def _decode_json(body: str) -> dict[str, Any]:

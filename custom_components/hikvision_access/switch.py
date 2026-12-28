@@ -106,4 +106,5 @@ class HikvisionAccessTwoWayAudioGuardSwitch(HikvisionAccessEntity, SwitchEntity)
         self.hass.config_entries.async_update_entry(
             entry, options={**entry.options, OPT_TWO_WAY_AUDIO_GUARD: enabled}
         )
-        self.async_write_ha_state()
+        # The coordinator reads the option live; republish for every entity.
+        self.coordinator.async_publish_state()

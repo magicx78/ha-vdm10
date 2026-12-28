@@ -22,6 +22,23 @@ gesendet, und das Ereignis-Abo ist nicht beschreibbar (verifiziert am
 überlappenden Fenstern und Deduplizierung, damit keine Lesung verloren geht
 und keine doppelt gemeldet wird.
 
+War die Station länger als zwei Minuten nicht erreichbar, werden ältere
+Lesungen nicht nachträglich als Ereignis gemeldet, damit keine Automation
+verspätet eine Tür öffnet. Die Sensoren „letzte Freigabe" werden trotzdem
+aktualisiert.
+
+## Installation
+
+Voraussetzung: Home Assistant 2026.2 oder neuer. Getestet mit 2026.2.3,
+2026.10.4 und 2026.12.4.
+
+1. `https://github.com/magicx78/ha-vdm10` als eigenes Repository vom Typ
+   „Integration" hinzufügen: ab Home Assistant 2026.11 unter
+   *Einstellungen → Marketplace*, davor in HACS.
+2. „Hikvision Access Control" herunterladen und Home Assistant neu starten.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen* und
+   „Hikvision Access Control" auswählen.
+
 ## Entitäten
 
 Alle Entitäten hängen an einem Gerät je Config-Eintrag.

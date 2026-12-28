@@ -25,19 +25,13 @@ MAX_CONCURRENT_REQUESTS = 1
 # Options
 OPT_POLL_INTERVAL = "poll_interval"
 OPT_MASK_CARD_DATA = "mask_card_data"
-OPT_DOOR_PULSE_SECONDS = "door_pulse_seconds"
 OPT_TWO_WAY_AUDIO_GUARD = "two_way_audio_guard"
 OPT_TWO_WAY_AUDIO_CHECK_INTERVAL = "two_way_audio_check_interval"
 DEFAULT_MASK_CARD_DATA = True
-DEFAULT_DOOR_PULSE_SECONDS = 2.0
 DEFAULT_TWO_WAY_AUDIO_GUARD = True
 DEFAULT_TWO_WAY_AUDIO_CHECK_INTERVAL = 60
 MIN_TWO_WAY_AUDIO_CHECK_INTERVAL = 10
 MAX_TWO_WAY_AUDIO_CHECK_INTERVAL = 3600
-
-# Options the coordinator reads live on every use. Changing only these must
-# not reload the entry (the guard switch toggles one of them from an entity).
-LIVE_OPTIONS = frozenset({OPT_TWO_WAY_AUDIO_GUARD, OPT_TWO_WAY_AUDIO_CHECK_INTERVAL})
 
 # ISAPI paths
 PATH_DEVICE_INFO = "/ISAPI/System/deviceInfo"
