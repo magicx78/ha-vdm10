@@ -409,19 +409,22 @@ async def test_guard_switch_updates_option_without_reload(
     assert api.async_get_device_info.await_count == 1
 
 
-async def test_other_option_change_still_reloads(hass: HomeAssistant) -> None:
-    """Changing a non-live option (poll interval) reloads the entry."""
+async def test_options_flow_change_reloads(hass: HomeAssistant) -> None:
+    """A change made in the options flow reloads the entry, exactly once."""
     api = make_mock_api([])
     entry = await setup_integration(hass, api)
     coordinator = entry.runtime_data.coordinator
+    assert entry.update_listeners == []
 
     with patch(
         "custom_components.hikvision_access.HikvisionAccessAPI", return_value=api
     ):
-        hass.config_entries.async_update_entry(
-            entry, options={**entry.options, "poll_interval": 5}
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"poll_interval": 5}
         )
         await hass.async_block_till_done()
 
+    assert entry.options["poll_interval"] == 5
     assert entry.runtime_data.coordinator is not coordinator
     assert api.async_get_device_info.await_count == 2

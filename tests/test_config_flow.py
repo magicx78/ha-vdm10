@@ -25,7 +25,6 @@ from custom_components.hikvision_access.api import (
 )
 from custom_components.hikvision_access.const import (
     DOMAIN,
-    OPT_DOOR_PULSE_SECONDS,
     OPT_MASK_CARD_DATA,
     OPT_POLL_INTERVAL,
     OPT_TWO_WAY_AUDIO_CHECK_INTERVAL,
@@ -300,7 +299,6 @@ async def test_options_flow_roundtrip(hass: HomeAssistant) -> None:
             {
                 OPT_POLL_INTERVAL: 5,
                 OPT_MASK_CARD_DATA: False,
-                OPT_DOOR_PULSE_SECONDS: 3.0,
                 OPT_TWO_WAY_AUDIO_GUARD: False,
                 OPT_TWO_WAY_AUDIO_CHECK_INTERVAL: 300,
             },
@@ -311,7 +309,6 @@ async def test_options_flow_roundtrip(hass: HomeAssistant) -> None:
     assert entry.options == {
         OPT_POLL_INTERVAL: 5,
         OPT_MASK_CARD_DATA: False,
-        OPT_DOOR_PULSE_SECONDS: 3.0,
         OPT_TWO_WAY_AUDIO_GUARD: False,
         OPT_TWO_WAY_AUDIO_CHECK_INTERVAL: 300,
     }
@@ -340,7 +337,6 @@ async def test_options_flow_rejects_out_of_range_interval(
                 {
                     OPT_POLL_INTERVAL: 5,
                     OPT_MASK_CARD_DATA: True,
-                    OPT_DOOR_PULSE_SECONDS: 2.0,
                     OPT_TWO_WAY_AUDIO_GUARD: True,
                     OPT_TWO_WAY_AUDIO_CHECK_INTERVAL: 5,
                 },

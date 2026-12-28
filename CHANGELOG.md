@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.3.0] - 2026-12-28
+
+### Fixed
+- **Mehrere Lesungen in einem Poll:** Bisher wurde nur die letzte zu einer
+  Zustandsänderung, Automationen sahen die übrigen nie. Jetzt löst jede
+  Lesung einzeln aus.
+- **Zeitumstellung und falsch gehende Uhr:** Nach dem Zurückstellen der Uhr
+  begann das Abfragefenster bis zu einer Stunde in der Zukunft; Lesungen
+  kamen in dieser Zeit nicht an.
+- **Zeitzone:** Das Abfragefenster folgt der in Home Assistant eingestellten
+  Zeitzone statt der des Prozesses. In Containern ohne `TZ` lag es sonst
+  um den UTC-Versatz daneben.
+- **Kein Nachspielen nach Ausfällen:** War die Station länger als zwei
+  Minuten nicht erreichbar, aktualisieren ältere Lesungen nur noch die
+  Personen-Sensoren. Sie lösen kein Ereignis mehr aus und können damit
+  keine Tür verspätet öffnen.
+- **Home Assistant 2026.6+:** Der Options-Listener neben den neu ladenden
+  Dialogen ist entfallen. Home Assistant meldet diese Kombination als
+  veraltet, der Eintrag wurde dabei doppelt geladen.
+- Türöffner und Neustart melden einen Fehler, wenn das Gerät den Befehl mit
+  HTTP 200 ablehnt. Der Grund steht in der Oberfläche und im
+  Automations-Trace statt „Unbekannter Fehler".
+- Ein einzelnes fehlerhaftes Feld im Zutrittsprotokoll oder in der
+  Personenliste lässt nicht mehr den ganzen Poll scheitern.
+- Die Reparatur-Meldung zum Gegensprechen verschwindet auch beim Entladen
+  des Eintrags und beim Abschalten des Wächters.
+
+### Added
+- „Letzte Freigabe" je Person bleibt über Neustarts erhalten.
+- `hacs.json` und eigenes Symbol (`brand/`) für den Marketplace bzw. HACS.
+
+### Changed
+- Änderungen im Options-Dialog laden den Eintrag jetzt immer neu. Der
+  Schalter „Gegensprech-Wächter" wirkt weiterhin ohne Neuladen.
+- CI: Abhängigkeiten auf die Versionen von Home Assistant festgelegt
+  (unter Python 3.14 schlugen sonst alle Tests fehl), aktuelle Actions.
+
+### Removed
+- Option „Türimpuls-Länge": Sie hatte nie eine Wirkung.
+
 ## [0.2.0] - 2026-09-08
 
 ### Added

@@ -42,6 +42,7 @@ from .api import (
     HikvisionDeviceInfo,
     HikvisionUser,
     TwoWayAudioState,
+    device_local_now,
 )
 from .const import (
     AUTH_FAILURE_MIN_SECONDS,
@@ -112,6 +113,7 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
         self._seen: OrderedDict[tuple, None] = OrderedDict()
         self._primed = False
         self._last_device_time: datetime | None = None
+        self._last_poll_success: datetime | None = None
         self._last_user_refresh: datetime | None = None
         self._auth_failures = 0
         self._first_auth_failure: datetime | None = None
@@ -171,7 +173,7 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
             self._users = {
                 user.employee_no: user for user in await self.api.async_get_users()
             }
-            self._last_user_refresh = datetime.now()
+            self._last_user_refresh = dt_util.utcnow()
         except HikvisionAccessError as err:
             # Also for auth errors: during setup a rejection is far more
             # likely a firmware hiccup than a wrong password (the config
@@ -183,23 +185,29 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
 
     async def _async_update_data(self) -> HikvisionAccessData:
         """Poll the event log; return fresh data for the entities."""
-        now = datetime.now()
+        # Durations use UTC; only the query window uses device wall-clock time,
+        # which jumps when daylight saving starts or ends.
+        poll_time = dt_util.utcnow()
+        now = device_local_now()
+        overlap = timedelta(seconds=POLL_OVERLAP_SECONDS)
+        lookback = timedelta(seconds=STARTUP_LOOKBACK_SECONDS)
         if self._last_device_time is not None:
-            window_start = self._last_device_time - timedelta(
-                seconds=POLL_OVERLAP_SECONDS
-            )
+            # Never start in the future: when the clocks go back an hour (or
+            # a wrong device clock is corrected), the newest logged time lies
+            # ahead of now and the window would be empty until it is reached.
+            window_start = min(self._last_device_time, now) - overlap
         else:
-            window_start = now - timedelta(seconds=STARTUP_LOOKBACK_SECONDS)
+            window_start = now - lookback
 
         try:
             events = await self.api.async_get_acs_events(window_start)
-            if self._needs_user_refresh(now):
-                await self._refresh_users(now)
+            if self._needs_user_refresh(poll_time):
+                await self._refresh_users(poll_time)
         except HikvisionAuthError as err:
             self._auth_failures += 1
             if self._first_auth_failure is None:
-                self._first_auth_failure = now
-            streak_seconds = (now - self._first_auth_failure).total_seconds()
+                self._first_auth_failure = poll_time
+            streak_seconds = (poll_time - self._first_auth_failure).total_seconds()
             if (
                 self._auth_failures >= AUTH_FAILURE_THRESHOLD
                 and streak_seconds >= AUTH_FAILURE_MIN_SECONDS
@@ -216,7 +224,20 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
         self._auth_failures = 0
         self._first_auth_failure = None
         self._poll_failures = 0
-        new_events = self._extract_new_events(events)
+        # After an outage, treat the backlog like the one found at startup:
+        # hours-old swipes update the person sensors but must not open doors.
+        report_since: datetime | None = None
+        if (
+            self._last_poll_success is not None
+            and poll_time - self._last_poll_success > lookback
+        ):
+            report_since = now - lookback
+        self._last_poll_success = poll_time
+        if self._last_device_time is None:
+            # Nothing logged yet: keep the window open from here, so swipes
+            # during a later outage are still found.
+            self._last_device_time = window_start + overlap
+        new_events = self._extract_new_events(events, report_since)
 
         # Strictly after the event poll and outside its error handling: a
         # failing channel check must never cost a swipe or an entity — not
@@ -272,12 +293,15 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
         )
         return self._build_data([])
 
-    def _extract_new_events(self, events: list[AccessEvent]) -> list[AccessEvent]:
+    def _extract_new_events(
+        self, events: list[AccessEvent], report_since: datetime | None = None
+    ) -> list[AccessEvent]:
         """Deduplicate a poll result and update derived state.
 
         Only events carrying a card number are reported (the device wraps
         every swipe in status events with empty card fields). On the priming
-        poll everything is absorbed silently.
+        poll everything is absorbed silently, and so is anything older than
+        ``report_since`` after an outage.
         """
         new_events: list[AccessEvent] = []
         for event in sorted(events, key=lambda item: item.time):
@@ -296,6 +320,9 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
                 if previous is None or event.time > previous:
                     self._last_granted[event.employee_no] = event.time
             if self._primed:
+                if report_since is not None and event.time < report_since:
+                    _LOGGER.debug("Swipe from during an outage not reported")
+                    continue
                 new_events.append(event)
                 self._last_event = event
         if not self._primed:
@@ -358,6 +385,7 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
             return
         if not self.two_way_audio_guard_enabled:
             _LOGGER.debug("Two-way audio is disabled on the device; guard is off")
+            self.async_clear_two_way_audio_issue()
             return
         await self._async_repair_two_way_audio(state)
 
@@ -417,6 +445,10 @@ class HikvisionAccessCoordinator(DataUpdateCoordinator[HikvisionAccessData]):
 
     def _async_two_way_audio_healthy(self) -> None:
         """Channel is on: reset the failure streak, clear the issue."""
+        self.async_clear_two_way_audio_issue()
+
+    def async_clear_two_way_audio_issue(self) -> None:
+        """Drop streak and issue (channel on, guard off, or entry unloaded)."""
         self._two_way_audio_repair_failures = 0
         if self._two_way_audio_issue_open:
             ir.async_delete_issue(self.hass, DOMAIN, self._two_way_audio_issue_id)

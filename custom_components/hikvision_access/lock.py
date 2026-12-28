@@ -1,8 +1,7 @@
 """Open-only lock for door 1 (the door opener relay).
 
 The device performs its own opening pulse for the RemoteControlDoor
-command, so the configurable pulse length option is not needed here; it
-exists for possible relay-style fallbacks on other firmwares.
+command, so no pulse length is needed here.
 """
 
 from __future__ import annotations

@@ -69,14 +69,12 @@
         "data": {
           "poll_interval": "Poll interval (seconds)",
           "mask_card_data": "Mask card numbers",
-          "door_pulse_seconds": "Door pulse length (seconds)",
           "two_way_audio_guard": "Two-way audio guard",
           "two_way_audio_check_interval": "Two-way audio check interval (s)"
         },
         "data_description": {
           "poll_interval": "How often the access event log is polled. Lower means faster reaction.",
           "mask_card_data": "Show only the last digits of card and employee numbers in entity attributes. Recorder history, backups and screenshots then never contain the full numbers.",
-          "door_pulse_seconds": "Used for relay-style door commands that need an explicit off.",
           "two_way_audio_guard": "Re-enables the ISAPI two-way audio channel automatically when the device switches it off by itself (seen after firmware updates, torn ISAPI sessions and go2rtc restarts). Without it, intercom and announcements die silently.",
           "two_way_audio_check_interval": "How often the channel is checked. The check is a single extra request and never delays the access event poll."
         }

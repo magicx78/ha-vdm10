@@ -69,14 +69,12 @@
         "data": {
           "poll_interval": "Abfrageintervall (Sekunden)",
           "mask_card_data": "Kartennummern maskieren",
-          "door_pulse_seconds": "Türimpuls-Dauer (Sekunden)",
           "two_way_audio_guard": "Gegensprech-Wächter",
           "two_way_audio_check_interval": "Prüfintervall Gegensprechen (s)"
         },
         "data_description": {
           "poll_interval": "Wie oft das Zutrittsprotokoll abgefragt wird. Kleiner bedeutet schnellere Reaktion.",
           "mask_card_data": "Zeigt in Entitäts-Attributen nur die letzten Stellen von Karten- und Personalnummern. Recorder-Verlauf, Backups und Screenshots enthalten dann nie die vollen Nummern.",
-          "door_pulse_seconds": "Für Relais-Kommandos, die ein explizites Ausschalten brauchen.",
           "two_way_audio_guard": "Schaltet den ISAPI-Gegensprechkanal automatisch wieder ein, wenn das Gerät ihn von selbst abschaltet (beobachtet nach Firmware-Updates, abgerissenen ISAPI-Sitzungen und go2rtc-Neustarts). Ohne den Wächter fallen Gegensprechen und Ansagen stillschweigend aus.",
           "two_way_audio_check_interval": "Wie oft der Kanal geprüft wird. Die Prüfung ist eine einzelne zusätzliche Anfrage und verzögert die Zutritts-Abfrage nie."
         }
